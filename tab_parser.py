@@ -44,31 +44,50 @@ class TabParser:
                 text = f.read()
             return self.parse_text(text, title=os.path.basename(filepath))
 
-
+    def parse_text(self, text, title="Unknown"):
         """
-        Create a song from a list of chord names.
-        e.g. create_chord_progression(["Am", "F", "C", "G"])
+        Parse plain text tab format.
+        Looks for lines like:
+          e|--0--2--3--|
+          B|--0--1--2--|
+          G|--0--0--0--|
+          D|--2--2--0--|
+          A|--2--0--2--|
+          E|--0--------|
         """
+        lines = text.split("\n")
         song = {
-            "title": " - ".join(chords[:4]) + "...",
+            "title": title,
             "artist": "",
-            "bpm": bpm,
+            "bpm": 120,
             "tuning": ["E2", "A2", "D3", "G3", "B3", "E4"],
             "notes": [],
-            "measures": len(chords),
-            "source": "progression",
+            "measures": 0,
+            "source": "text",
         }
 
-        beat = 0.0
-        for chord_name in chords:
-            song["notes"].append({
-                "type": "chord",
-                "chord": chord_name,
-                "strings": [],
-                "duration": float(beats_per_chord),
-                "beat": beat,
-                "label": chord_name,
-            })
-            beat += beats_per_chord
+        # Try to find title/artist in header
+        for line in lines[:10]:
+            if line.lower().startswith("title:") or line.lower().startswith("song:"):
+                song["title"] = line.split(":", 1)[1].strip()
+            elif line.lower().startswith("artist:") or line.lower().startswith("band:"):
+                song["artist"] = line.split(":", 1)[1].strip()
+            elif line.lower().startswith("bpm:") or line.lower().startswith("tempo:"):
+                try:
+                    song["bpm"] = int(re.findall(r"\d+", line)[0])
+                except Exception:
+                    pass
 
+        # Find tab blocks: groups of 6 lines with string labels
+        tab_blocks = self._find_tab_blocks(lines)
+        beat_counter = 0.0
+
+        for block in tab_blocks:
+            events = self._parse_block(block)
+            for ev in events:
+                ev["beat"] = beat_counter
+                beat_counter += ev["duration"]
+                song["notes"].append(ev)
+
+        song["measures"] = int(beat_counter / 4) + 1
         return song
