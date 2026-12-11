@@ -48,7 +48,7 @@ class OverlayRenderer:
     def set_song(self, song_data):
         self.current_song = song_data
         self.falling_notes = []
-        
+
     def render(self, frame, guitar_result, song, position, detected_chord,
                    detected_notes, mode="tab"):
             """
@@ -96,3 +96,20 @@ class OverlayRenderer:
                 self._draw_progress_bar(out, song, position, frame.shape)
     
             return out
+    
+    def _draw_detection_box(self, frame, bounds):
+        """Draw animated corner brackets around detected guitar"""
+        x, y, w, h = bounds
+        color = COL_GUITAR_BOX
+        t = 20  # bracket tick length
+        thickness = 2
+
+        # Corners
+        for cx, cy, dx, dy in [(x, y, 1, 1), (x+w, y, -1, 1),
+                                 (x, y+h, 1, -1), (x+w, y+h, -1, -1)]:
+            cv2.line(frame, (cx, cy), (cx + dx*t, cy), color, thickness)
+            cv2.line(frame, (cx, cy), (cx, cy + dy*t), color, thickness)
+
+        # Label
+        cv2.putText(frame, "GUITAR DETECTED", (x, y - 8),
+                    cv2.FONT_HERSHEY_SIMPLEX, 0.5, color, 1, cv2.LINE_AA)
