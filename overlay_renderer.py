@@ -34,3 +34,65 @@ FINGER_COLORS = {
     3: (0, 200, 255),     # ring - yellow
     4: (150, 0, 255),     # pinky - purple
 }
+
+class OverlayRenderer:
+    """Renders all visual guides onto camera frames"""
+
+    def __init__(self):
+        self.current_song = None
+        self.falling_notes = []  # for Guitar Hero mode
+        self._last_render_time = time.time()
+        self._animation_phase = 0.0
+        self._correct_flash = 0.0
+
+    def set_song(self, song_data):
+        self.current_song = song_data
+        self.falling_notes = []
+        
+    def render(self, frame, guitar_result, song, position, detected_chord,
+                   detected_notes, mode="tab"):
+            """
+            Main render pass. Composites all overlays onto frame.
+            Returns annotated frame.
+            """
+            out = frame.copy()
+            now = time.time()
+            dt = now - self._last_render_time
+            self._last_render_time = now
+            self._animation_phase = (self._animation_phase + dt * 2) % (2 * np.pi)
+    
+            detected = guitar_result.get("detected", False)
+            bounds = guitar_result.get("bounds")
+            strings = guitar_result.get("strings", [])
+            frets = guitar_result.get("frets", [])
+    
+            # 1. Draw guitar detection box
+            if detected and bounds:
+                self._draw_detection_box(out, bounds)
+    
+            # 2. Draw fretboard grid overlay
+            if detected and strings and frets:
+                self._draw_fretboard_grid(out, strings, frets)
+    
+            # 3. Draw note positions for current + upcoming notes
+            if song and detected and bounds:
+                if mode == "tab":
+                    self._draw_tab_overlay(out, song, position, bounds, guitar_result)
+                elif mode == "falling":
+                    self._draw_falling_notes(out, song, position, bounds, guitar_result, dt)
+    
+            # 4. Draw chord diagram (top-right)
+            if song and position < len(song.get("notes", [])):
+                current_note = song["notes"][position]
+                chord_name = current_note.get("chord")
+                if chord_name:
+                    self._draw_chord_diagram(out, chord_name, frame.shape)
+    
+            # 5. Draw detected chord / note info (top-left HUD)
+            self._draw_hud(out, detected_chord, detected_notes, detected, song, position)
+    
+            # 6. Draw progress bar (bottom)
+            if song:
+                self._draw_progress_bar(out, song, position, frame.shape)
+    
+            return out
